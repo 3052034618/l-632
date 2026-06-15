@@ -91,6 +91,7 @@ router.post('/', authMiddleware, (req: AuthRequest, res) => {
     ingredient_id: ingredientId || null, ingredient_name: ingredientId ? name : null,
     amount: displayAmount, unit: unit || (recipeId ? 'serving' : 'gram'),
     serving_amount: recipeId ? amount : null,
+    weight_gram: weightGram || null,
     calories: cal, protein: pro, carbs: carb, fat: fatVal, record_date: date
   });
   res.json({ code: 0, message: '添加成功', data: { id: row.id, calories: cal, protein: pro, carbs: carb, fat: fatVal } });

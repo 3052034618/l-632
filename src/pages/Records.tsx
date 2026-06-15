@@ -96,10 +96,16 @@ export default function Records() {
     if (!preview) return;
     if (addType === 'recipe') {
       const r = recipes.find(x => x.id === selectId)!;
-      const recordAmount = unitMode === 'serving' ? amount : (perServingWeight ? amount / perServingWeight : amount);
+      const servings = r.servings || 1;
+      let recordServingAmount = amount;
+      let recordWeightGram = amount * perServingWeight;
+      if (unitMode === 'gram') {
+        recordServingAmount = perServingWeight ? amount / perServingWeight : amount;
+        recordWeightGram = amount;
+      }
       await http.post('/records', {
         mealType: activeMeal, recipeId: r.id, recipeName: r.name,
-        amount: recordAmount, unit: unitMode, weightGram: unitMode === 'serving' ? amount * perServingWeight : amount,
+        amount: recordServingAmount, unit: 'serving', weightGram: recordWeightGram,
         calories: preview.calories, protein: preview.protein,
         carbs: preview.carbs, fat: preview.fat
       });
@@ -253,7 +259,9 @@ export default function Records() {
                             {r.recipeId && <BookOpen size={12} className="text-brand-500 cursor-pointer" onClick={()=>nav(`/recipes/${r.recipeId}`)}/>}
                           </div>
                           <div className="text-xs text-ink-400 mt-0.5 num">
-                            {(r as any).unit === 'serving' ? `${(r as any).serving_amount || r.amount}份` : `份量 ${r.amount}g`} · {new Date(r.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}
+                            {r.recipeId ? (
+                              r.servingAmount ? `${r.servingAmount}份` : (r.unit === 'serving' ? `${r.amount}份` : `${r.amount}g`)
+                            ) : `${r.amount}g`} · {new Date(r.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}
                           </div>
                         </div>
                         <div className="text-right shrink-0">

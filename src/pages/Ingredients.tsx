@@ -155,13 +155,17 @@ export default function Ingredients() {
                 <th className="text-right px-5 py-3 font-medium num">碳水</th>
                 <th className="text-right px-5 py-3 font-medium num">脂肪</th>
                 <th className="text-left px-5 py-3 font-medium">膳食纤维</th>
+                <th className="text-left px-5 py-3 font-medium">维A</th>
+                <th className="text-left px-5 py-3 font-medium">维C</th>
+                <th className="text-left px-5 py-3 font-medium">钙</th>
+                <th className="text-left px-5 py-3 font-medium">铁</th>
                 <th className="text-left px-5 py-3 font-medium">过敏原</th>
                 <th className="text-center px-5 py-3 font-medium">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-ink-50">
               {loading ? [...Array(8)].map((_,i)=>(
-                <tr key={i}><td colSpan={9} className="px-5 py-4"><div className="h-5 bg-ink-100 rounded animate-pulse"/></td></tr>
+                <tr key={i}><td colSpan={13} className="px-5 py-4"><div className="h-5 bg-ink-100 rounded animate-pulse"/></td></tr>
               )) : filtered.map((ing, idx) => (
                 <tr key={ing.id} className="hover:bg-ink-50 transition animate-fade-up" style={{animationDelay: `${idx*20}ms`}}>
                   <td className="px-5 py-3">
@@ -176,6 +180,10 @@ export default function Ingredients() {
                   <td className="px-5 py-3 text-right num text-warm-500">{ing.carbs}g</td>
                   <td className="px-5 py-3 text-right num text-pink-600">{ing.fat}g</td>
                   <td className="px-5 py-3 num text-ink-600">{ing.fiber}g</td>
+                  <td className="px-5 py-3 num text-ink-500 text-xs">{ing.vitaminA ?? '—'}μg</td>
+                  <td className="px-5 py-3 num text-ink-500 text-xs">{ing.vitaminC ?? '—'}mg</td>
+                  <td className="px-5 py-3 num text-ink-500 text-xs">{ing.calcium ?? '—'}mg</td>
+                  <td className="px-5 py-3 num text-ink-500 text-xs">{ing.iron ?? '—'}mg</td>
                   <td className="px-5 py-3">
                     {ing.isAllergen ? (
                       <div className="flex flex-wrap gap-1 max-w-[180px]">
@@ -261,19 +269,19 @@ export default function Ingredients() {
                 <div className="grid grid-cols-4 gap-3 mt-2">
                   <div>
                     <div className="text-xs text-ink-500 mb-1">维A (μg)</div>
-                    <input type="number" value={form.vitaminA||''} onChange={e=>setForm(f=>({...f, vitaminA: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
+                    <input type="number" value={form.vitaminA ?? ''} onChange={e=>setForm(f=>({...f, vitaminA: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
                   </div>
                   <div>
                     <div className="text-xs text-ink-500 mb-1">维C (mg)</div>
-                    <input type="number" value={form.vitaminC||''} onChange={e=>setForm(f=>({...f, vitaminC: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
+                    <input type="number" value={form.vitaminC ?? ''} onChange={e=>setForm(f=>({...f, vitaminC: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
                   </div>
                   <div>
                     <div className="text-xs text-ink-500 mb-1">钙 (mg)</div>
-                    <input type="number" value={form.calcium||''} onChange={e=>setForm(f=>({...f, calcium: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
+                    <input type="number" value={form.calcium ?? ''} onChange={e=>setForm(f=>({...f, calcium: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
                   </div>
                   <div>
                     <div className="text-xs text-ink-500 mb-1">铁 (mg)</div>
-                    <input type="number" step="0.1" value={form.iron||''} onChange={e=>setForm(f=>({...f, iron: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
+                    <input type="number" step="0.1" value={form.iron ?? ''} onChange={e=>setForm(f=>({...f, iron: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
                   </div>
                 </div>
               </div>

@@ -32,20 +32,36 @@ function mapRecipe(row: any, ings: any[], userId?: number): Recipe {
 
 router.get('/recommend', authMiddleware, (req: AuthRequest, res) => {
   const user = findById('users', req.userId!) as any;
-  const allergies: number[] = JSON.parse(user?.allergies || '[]');
+  const userAllergies: string[] = JSON.parse(user?.allergies || '[]');
   const today = new Date().toISOString().split('T')[0];
   const types: MealType[] = ['breakfast', 'lunch', 'dinner'];
+  const allIngs = all<any>('ingredients');
   const result: Recipe[] = [];
   for (const meal of types) {
     const exclude = result.map(r => r.id);
     let rows = all<any>('recipes').filter((r: any) => r.audit_status === 'approved' && r.meal_type === meal && !exclude.includes(r.id));
-    if (user.health_goal === 'lose') rows = rows.filter((r: any) => r.calories < 500).sort((a: any, b: any) => (b.is_recommended - a.is_recommended) || (b.protein - a.protein) || (b.favorite_count - a.favorite_count));
-    else if (user.health_goal === 'gain') rows = rows.filter((r: any) => r.calories > 450).sort((a: any, b: any) => (b.is_recommended - a.is_recommended) || (b.protein - a.protein) || (b.favorite_count - a.favorite_count));
-    else rows = rows.sort((a: any, b: any) => (b.is_recommended - a.is_recommended) || (b.favorite_count - a.favorite_count));
+    if (user.health_goal === 'lose') {
+      rows = rows.filter((r: any) => r.calories < 500);
+      rows = rows.sort((a: any, b: any) => a.calories - b.calories || (b.is_recommended - a.is_recommended) || (b.protein - a.protein));
+    } else if (user.health_goal === 'gain') {
+      rows = rows.filter((r: any) => r.calories > 400);
+      rows = rows.sort((a: any, b: any) => b.protein - a.protein || (b.is_recommended - a.is_recommended) || (b.calories - a.calories));
+    } else {
+      rows = rows.sort((a: any, b: any) => (b.is_recommended - a.is_recommended) || (b.favorite_count - a.favorite_count));
+    }
     const safeRows: any[] = [];
     for (const r of rows) {
-      const ings = loadIngredients(r.id);
-      const hasAllergen = ings.some((i: any) => allergies.includes(i.ingredient_id));
+      if (userAllergies.length === 0) { safeRows.push(r); continue; }
+      const recipeIngIds = findMany<any>('recipe_ingredients', (ri: any) => ri.recipe_id === r.id).map((ri: any) => ri.ingredient_id);
+      const recipeAllergenTags = new Set<string>();
+      for (const ingId of recipeIngIds) {
+        const ing = allIngs.find((i: any) => i.id === ingId);
+        if (ing) {
+          const tags: string[] = JSON.parse(ing.allergen_tags || '[]');
+          tags.forEach(t => recipeAllergenTags.add(t));
+        }
+      }
+      const hasAllergen = userAllergies.some((ua: string) => recipeAllergenTags.has(ua));
       if (!hasAllergen) safeRows.push(r);
     }
     const chosen = safeRows[0];

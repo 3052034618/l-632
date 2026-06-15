@@ -10,7 +10,7 @@ export default function Register() {
   const [form, setForm] = useState<any>({
     email: '', password: '', name: '',
     height: 170, weight: 65, age: 25, gender: 'male',
-    allergies: [] as number[], healthGoal: 'balance' as HealthGoal
+    allergies: [] as string[], healthGoal: 'balance' as HealthGoal
   });
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
@@ -18,8 +18,8 @@ export default function Register() {
   const nav = useNavigate();
 
   const update = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }));
-  const toggleAllergy = (id: number) => setForm(f => ({
-    ...f, allergies: f.allergies.includes(id) ? f.allergies.filter((x: number) => x !== id) : [...f.allergies, id]
+  const toggleAllergy = (tag: string) => setForm(f => ({
+    ...f, allergies: f.allergies.includes(tag) ? f.allergies.filter((x: string) => x !== tag) : [...f.allergies, tag]
   }));
 
   const submit = async () => {
@@ -36,9 +36,12 @@ export default function Register() {
   ];
 
   const allergens = [
-    { id: 1, tag: '花生', emoji: '🥜' }, { id: 2, tag: '海鲜', emoji: '🦐' },
-    { id: 3, tag: '蛋奶', emoji: '🥚' }, { id: 4, tag: '麸质', emoji: '🌾' },
-    { id: 5, tag: '大豆', emoji: '🫘' }, { id: 6, tag: '坚果', emoji: '🌰' }
+    { tag: '花生', emoji: '🥜' }, { tag: '海鲜', emoji: '�' },
+    { tag: '蛋奶', emoji: '🥚' }, { tag: '麸质', emoji: '🌾' },
+    { tag: '大豆', emoji: '🫘' }, { tag: '坚果', emoji: '🌰' },
+    { tag: '鱼类', emoji: '🐟' }, { tag: '甲壳类', emoji: '🦀' },
+    { tag: '芝麻', emoji: '🟡' }, { tag: '芹菜', emoji: '�' },
+    { tag: '芥末', emoji: '🟢' }, { tag: '硫磺', emoji: '💛' }
   ];
 
   return (
@@ -109,9 +112,9 @@ export default function Register() {
               <p className="text-sm text-ink-500 mb-4">选择您过敏的食物，系统将自动过滤含过敏原的食谱（可多选）</p>
               <div className="flex flex-wrap gap-3">
                 {allergens.map(a => (
-                  <button key={a.id} type="button" onClick={() => toggleAllergy(a.id)}
+                  <button key={a.tag} type="button" onClick={() => toggleAllergy(a.tag)}
                     className={`px-5 py-3 rounded-xl border-2 text-sm font-medium transition-all inline-flex items-center gap-2
-                      ${form.allergies.includes(a.id) ? 'border-danger-400 bg-danger-50 text-danger-600' : 'border-ink-100 text-ink-600 hover:border-danger-200'}`}>
+                      ${form.allergies.includes(a.tag) ? 'border-danger-400 bg-danger-50 text-danger-600' : 'border-ink-100 text-ink-600 hover:border-danger-200'}`}>
                     <span className="text-lg">{a.emoji}</span>{a.tag}
                   </button>
                 ))}

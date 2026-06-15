@@ -13,7 +13,7 @@ export interface User {
   weight: number;
   age?: number;
   gender?: 'male' | 'female';
-  allergies: number[];
+  allergies: string[];
   healthGoal: HealthGoal;
   dailyCalorieTarget: number;
   bmi?: number;

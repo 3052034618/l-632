@@ -37,12 +37,12 @@ router.get('/categories', authMiddleware, (_req, res) => {
 });
 
 router.post('/', authMiddleware, roleMiddleware('admin'), (req: AuthRequest, res) => {
-  const { name, category, calories, protein, carbs, fat, fiber, isAllergen, allergenTags } = req.body;
+  const { name, category, calories, protein, carbs, fat, fiber, vitaminA, vitaminC, calcium, iron, isAllergen, allergenTags } = req.body;
   if (!name || !category || calories == null) { res.status(400).json({ code: 400, message: '必填项不完整' }); return; }
   const id = nextId('ingredients');
   insertRow('ingredients', {
     id, name, category, calories, protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
-    fiber: fiber || 0, vitamin_a: null, vitamin_c: null, calcium: null, iron: null,
+    fiber: fiber || 0, vitamin_a: vitaminA || null, vitamin_c: vitaminC || null, calcium: calcium || null, iron: iron || null,
     is_allergen: isAllergen ? 1 : 0, allergen_tags: JSON.stringify(allergenTags || []), image: null
   });
   res.json({ code: 0, message: '添加成功', data: { id } });

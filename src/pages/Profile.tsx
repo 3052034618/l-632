@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { http } from '../lib/api';
 import { useAuth } from '../store/useAuth';
 import { goalLabel, roleLabel, formatNum } from '../lib/constants';
-import { Ruler, Scale, Target, AlertTriangle, Save, Edit2, CheckCircle, Heart, UtensilsCrossed, Award, Calendar, X, Search } from 'lucide-react';
-import type { Ingredient } from '../../shared/types';
+import { Ruler, Scale, Target, AlertTriangle, Save, Edit2, CheckCircle, Heart, UtensilsCrossed, Award, Calendar, X } from 'lucide-react';
+import type {} from '../../shared/types';
 
 const goals = [
   { k: 'lose', n: '减脂', desc: '摄入低于消耗，降低体脂率', emoji: '🔥' },
@@ -12,15 +12,22 @@ const goals = [
   { k: 'balance', n: '均衡营养', desc: '全面营养素，健康优先', emoji: '🌈' }
 ];
 
+const allergenTagOptions = [
+  { tag: '花生', emoji: '🥜' }, { tag: '海鲜', emoji: '🦐' },
+  { tag: '蛋奶', emoji: '🥚' }, { tag: '麸质', emoji: '🌾' },
+  { tag: '大豆', emoji: '🫘' }, { tag: '坚果', emoji: '🌰' },
+  { tag: '鱼类', emoji: '🐟' }, { tag: '甲壳类', emoji: '🦀' },
+  { tag: '芝麻', emoji: '🟡' }, { tag: '芹菜', emoji: '🥬' },
+  { tag: '芥末', emoji: '🟢' }, { tag: '硫磺', emoji: '💛' }
+];
+
 export default function Profile() {
   const { user, updateProfile } = useAuth();
   const [form, setForm] = useState<any>({});
-  const [allergies, setAllergies] = useState<Ingredient[]>([]);
-  const [userAllergies, setUserAllergies] = useState<number[]>([]);
+  const [userAllergies, setUserAllergies] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showAllergies, setShowAllergies] = useState(false);
-  const [allergyKw, setAllergyKw] = useState('');
   const [stats, setStats] = useState<any>({ records: 0, favorites: 0, recipes: 0, streak: 7 });
 
   useEffect(() => {
@@ -31,9 +38,8 @@ export default function Profile() {
         age: user.age || 25, gender: user.gender || 'male',
         healthGoal: user.healthGoal, dailyCalorieTarget: user.dailyCalorieTarget
       });
-      setUserAllergies([...user.allergies]);
+      setUserAllergies([...(user.allergies || [])]);
     }
-    http.get<Ingredient[]>('/ingredients/all').then(r => setAllergies(r.data || [])).catch(()=>{});
     http.get<any>('/records/today').then(r => setStats(s => ({ ...s, records: r.data?.length || 0 }))).catch(()=>{});
     http.get<any>('/recipes/favorites').then(r => setStats(s => ({ ...s, favorites: r.data?.length || 0 }))).catch(()=>{});
   }, [user]);
@@ -58,14 +64,11 @@ export default function Profile() {
     } finally { setSaving(false); }
   };
 
-  const toggleAllergy = (id: number) => {
-    setUserAllergies(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]);
+  const toggleAllergy = (tag: string) => {
+    setUserAllergies(a => a.includes(tag) ? a.filter(x => x !== tag) : [...a, tag]);
   };
 
-  const selectedAllergenNames = allergies.filter(a => userAllergies.includes(a.id)).map(a => a.name);
-  const filteredAllergies = allergies.filter(a =>
-    !allergyKw || a.name.toLowerCase().includes(allergyKw.toLowerCase())
-  ).slice(0, 60);
+  const selectedAllergenNames = userAllergies;
   const initial = user?.name?.charAt(0) || 'U';
   const target = (form.dailyCalorieTarget || user?.dailyCalorieTarget || 2000);
 
@@ -195,11 +198,14 @@ export default function Profile() {
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {selectedAllergenNames.map((n,i)=>(
-                    <span key={i} className="px-3 py-1.5 rounded-full bg-danger-50 text-danger-600 text-xs font-medium flex items-center gap-1">
-                      <AlertTriangle size={10}/>{n}
-                    </span>
-                  ))}
+                  {selectedAllergenNames.map((tag, i) => {
+                    const opt = allergenTagOptions.find(a => a.tag === tag);
+                    return (
+                      <span key={i} className="px-3 py-1.5 rounded-full bg-danger-50 text-danger-600 text-xs font-medium flex items-center gap-1">
+                        <AlertTriangle size={10}/>{opt?.emoji} {tag}
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -246,32 +252,23 @@ export default function Profile() {
 
       {showAllergies && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=>setShowAllergies(false)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col" onClick={e=>e.stopPropagation()}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg" onClick={e=>e.stopPropagation()}>
             <div className="px-6 py-4 border-b border-ink-100 flex items-center justify-between">
               <h3 className="font-display font-semibold text-xl text-ink-800 flex items-center gap-2"><AlertTriangle size={20} className="text-danger-500"/>选择过敏原</h3>
               <button onClick={()=>setShowAllergies(false)} className="text-ink-400 hover:text-ink-700"><X size={20}/></button>
             </div>
-            <div className="p-4 border-b border-ink-50">
-              <div className="relative">
-                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400"/>
-                <input value={allergyKw} onChange={e=>setAllergyKw(e.target.value)} className="input !pl-10" placeholder="搜索食材..."/>
-              </div>
-            </div>
-            <div className="flex-1 overflow-auto p-3">
-              <div className="grid sm:grid-cols-2 gap-2">
-                {filteredAllergies.map(i => {
-                  const sel = userAllergies.includes(i.id);
+            <div className="p-6">
+              <p className="text-sm text-ink-500 mb-4">选择您过敏的食物类别，系统将自动过滤含对应过敏原的食谱</p>
+              <div className="flex flex-wrap gap-3">
+                {allergenTagOptions.map(a => {
+                  const sel = userAllergies.includes(a.tag);
                   return (
-                    <div key={i.id} onClick={()=>toggleAllergy(i.id)}
-                      className={`p-3 rounded-xl cursor-pointer transition ${sel?'bg-brand-50 border-2 border-brand-300':'hover:bg-ink-50 border-2 border-transparent'}`}>
-                      <div className="flex items-center justify-between">
-                        <div className="font-medium text-ink-800 text-sm">{i.name}</div>
-                        {sel && <CheckCircle size={16} className="text-brand-500"/>}
-                      </div>
-                      {i.isAllergen && i.allergenTags.length > 0 && (
-                        <div className="text-[10px] text-danger-500 mt-1">含：{i.allergenTags.join('、')}</div>
-                      )}
-                    </div>
+                    <button key={a.tag} type="button" onClick={()=>toggleAllergy(a.tag)}
+                      className={`px-5 py-3 rounded-xl border-2 text-sm font-medium transition-all inline-flex items-center gap-2
+                        ${sel ? 'border-danger-400 bg-danger-50 text-danger-600' : 'border-ink-100 text-ink-600 hover:border-danger-200'}`}>
+                      <span className="text-lg">{a.emoji}</span>{a.tag}
+                      {sel && <CheckCircle size={14} className="ml-1"/>}
+                    </button>
                   );
                 })}
               </div>

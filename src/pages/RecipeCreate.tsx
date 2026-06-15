@@ -81,7 +81,7 @@ export default function RecipeCreate() {
     selectedIngs.forEach(si => {
       const ing = ingredients.find(i => i.id === si.ingredientId);
       if (!ing) return;
-      if (userAllergies.includes(ing.id) || ing.isAllergen) {
+      if (ing.isAllergen && ing.allergenTags.some((t: string) => userAllergies.includes(t))) {
         warnings.push(`${ing.name}含有过敏原：${ing.allergenTags.join('、')}`);
       }
     });
