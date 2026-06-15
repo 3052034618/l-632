@@ -8,6 +8,7 @@ import Register from './pages/Register';
 import Home from './pages/Home';
 import RecipeList from './pages/RecipeList';
 import RecipeDetail from './pages/RecipeDetail';
+import RecipeShare from './pages/RecipeShare';
 import RecipeCreate from './pages/RecipeCreate';
 import Records from './pages/Records';
 import Favorites from './pages/Favorites';
@@ -49,6 +50,7 @@ export default function App() {
           </ProtectedRoute>
         } />
 
+        <Route path="/recipes/share/:token" element={<RecipeShare />} />
         <Route path="/recipes/:id" element={
           <ProtectedRoute roles={['user', 'dietitian', 'admin']}>
             <AppLayout><RecipeDetail /></AppLayout>

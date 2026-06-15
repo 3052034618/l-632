@@ -81,6 +81,9 @@ export interface DietRecord {
   ingredientId?: number;
   ingredientName?: string;
   amount: number;
+  unit?: 'serving' | 'gram';
+  servingAmount?: number;
+  weightGram?: number;
   calories: number;
   protein: number;
   carbs: number;

@@ -20,10 +20,23 @@ export default function Records() {
   const [activeMeal, setActiveMeal] = useState<any>('breakfast');
   const [selectId, setSelectId] = useState<number | null>(null);
   const [amount, setAmount] = useState(100);
+  const [unitMode, setUnitMode] = useState<'serving' | 'gram'>('serving');
   const [searchKw, setSearchKw] = useState('');
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
   const nav = useNavigate();
+
+  const selectedRecipe = addType === 'recipe' && selectId ? recipes.find(r => r.id === selectId) : null;
+  const perServingWeight = selectedRecipe
+    ? Math.round(selectedRecipe.ingredients.reduce((s, i) => s + i.amount, 0) / (selectedRecipe.servings || 1))
+    : 0;
+  const displayWeight = addType === 'recipe' && unitMode === 'serving'
+    ? `${(amount * perServingWeight).toFixed(0)}g`
+    : `${amount}g`;
+
+  const servingAmount = addType === 'recipe' && unitMode === 'gram' && perServingWeight
+    ? amount / perServingWeight
+    : amount;
 
   const fetch = async () => {
     setLoading(true);
@@ -53,13 +66,13 @@ export default function Records() {
     if (addType === 'recipe') {
       const r = recipes.find(x => x.id === selectId);
       if (!r) return null;
-      const ratio = amount / 100;
+      const multiplier = unitMode === 'serving' ? amount : (perServingWeight ? amount / perServingWeight : 0);
       return {
         name: r.name,
-        calories: r.calories * ratio,
-        protein: r.protein * ratio,
-        carbs: r.carbs * ratio,
-        fat: r.fat * ratio
+        calories: r.calories * multiplier / (r.servings || 1),
+        protein: r.protein * multiplier / (r.servings || 1),
+        carbs: r.carbs * multiplier / (r.servings || 1),
+        fat: r.fat * multiplier / (r.servings || 1)
       };
     } else {
       const i = ingredients.find(x => x.id === selectId);
@@ -79,24 +92,27 @@ export default function Records() {
 
   const submitAdd = async () => {
     if (!selectId) return;
+    const preview = calcPreview();
+    if (!preview) return;
     if (addType === 'recipe') {
       const r = recipes.find(x => x.id === selectId)!;
-      const ratio = amount / 100;
+      const recordAmount = unitMode === 'serving' ? amount : (perServingWeight ? amount / perServingWeight : amount);
       await http.post('/records', {
         mealType: activeMeal, recipeId: r.id, recipeName: r.name,
-        amount, calories: r.calories * ratio, protein: r.protein * ratio,
-        carbs: r.carbs * ratio, fat: r.fat * ratio
+        amount: recordAmount, unit: unitMode, weightGram: unitMode === 'serving' ? amount * perServingWeight : amount,
+        calories: preview.calories, protein: preview.protein,
+        carbs: preview.carbs, fat: preview.fat
       });
     } else {
       const i = ingredients.find(x => x.id === selectId)!;
-      const ratio = amount / 100;
       await http.post('/records', {
         mealType: activeMeal, ingredientId: i.id, ingredientName: i.name,
-        amount, calories: i.calories * ratio, protein: i.protein * ratio,
-        carbs: i.carbs * ratio, fat: i.fat * ratio
+        amount, unit: 'gram', weightGram: amount,
+        calories: preview.calories, protein: preview.protein,
+        carbs: preview.carbs, fat: preview.fat
       });
     }
-    setShowAdd(false); setSelectId(null); setAmount(100);
+    setShowAdd(false); setSelectId(null); setAmount(100); setUnitMode('serving');
     fetch();
   };
 
@@ -215,7 +231,7 @@ export default function Records() {
                     {formatNum(g.items.reduce((s,r)=>s+r.calories,0))} kcal · {g.items.length}项
                   </span>
                 </div>
-                <button onClick={()=>{setActiveMeal(g.k); setShowAdd(true);}} className="text-xs btn-ghost !py-1 !px-3">
+                <button onClick={()=>{setActiveMeal(g.k); setShowAdd(true); setUnitMode('serving'); setAmount(1);}} className="text-xs btn-ghost !py-1 !px-3">
                   <Plus size={12}/>添加
                 </button>
               </div>
@@ -237,7 +253,7 @@ export default function Records() {
                             {r.recipeId && <BookOpen size={12} className="text-brand-500 cursor-pointer" onClick={()=>nav(`/recipes/${r.recipeId}`)}/>}
                           </div>
                           <div className="text-xs text-ink-400 mt-0.5 num">
-                            份量 {r.amount}g · {new Date(r.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}
+                            {(r as any).unit === 'serving' ? `${(r as any).serving_amount || r.amount}份` : `份量 ${r.amount}g`} · {new Date(r.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}
                           </div>
                         </div>
                         <div className="text-right shrink-0">
@@ -313,8 +329,10 @@ export default function Records() {
                         <div>
                           <div className="font-medium text-ink-800">{item.name}</div>
                           <div className="text-xs text-ink-400 num">
-                            <Flame size={10} className="inline text-warm-500"/> {item.calories} kcal / 100g
-                            {addType==='recipe' && <span className="ml-2">· 蛋白质{item.protein.toFixed(1)}g</span>}
+                            <Flame size={10} className="inline text-warm-500"/>
+                            {addType==='recipe'
+                              ? ` ${Math.round(item.calories / (item.servings||1))} kcal/份 · ${Math.round(item.ingredients.reduce((s:number,i:any)=>s+i.amount,0)/(item.servings||1))}g/份`
+                              : ` ${item.calories} kcal/100g`}
                           </div>
                         </div>
                       </div>
@@ -327,26 +345,52 @@ export default function Records() {
 
               {selectId && (
                 <div className="space-y-4">
+                  {addType === 'recipe' && (
+                    <div>
+                      <label className="label">计量方式</label>
+                      <div className="grid grid-cols-2 gap-2 mt-2">
+                        <button onClick={()=>{setUnitMode('serving'); setAmount(1);}}
+                          className={`py-2.5 rounded-xl text-sm font-medium transition ${unitMode==='serving'?'bg-brand-500 text-white shadow-soft':'bg-ink-100 text-ink-600 hover:bg-ink-200'}`}>
+                          🥘 按份数
+                        </button>
+                        <button onClick={()=>{setUnitMode('gram'); setAmount(perServingWeight||100);}}
+                          className={`py-2.5 rounded-xl text-sm font-medium transition ${unitMode==='gram'?'bg-brand-500 text-white shadow-soft':'bg-ink-100 text-ink-600 hover:bg-ink-200'}`}>
+                          ⚖️ 按克重
+                        </button>
+                      </div>
+                      {addType === 'recipe' && selectedRecipe && (
+                        <div className="mt-2 text-xs text-ink-500">
+                          单份约 <span className="font-medium text-ink-700">{perServingWeight}g</span> · 单份热量 <span className="font-medium text-warm-600">{Math.round(selectedRecipe.calories / (selectedRecipe.servings||1))} kcal</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div>
-                    <label className="label">份量 (克)</label>
+                    <label className="label">份量 {unitMode==='serving' ? '(份)' : '(克)'}</label>
                     <div className="mt-2 flex items-center gap-3">
-                      <button onClick={()=>setAmount(Math.max(10, amount-10))} className="w-10 h-10 rounded-xl bg-ink-100 hover:bg-ink-200 flex items-center justify-center transition"><Minus size={16}/></button>
-                      <input type="number" value={amount} onChange={e=>setAmount(Math.max(1, parseInt(e.target.value)||0))}
+                      <button onClick={()=>setAmount(Math.max(unitMode==='serving'?0.5:10, Number((amount - (unitMode==='serving'?0.5:10)).toFixed(1))))} className="w-10 h-10 rounded-xl bg-ink-100 hover:bg-ink-200 flex items-center justify-center transition"><Minus size={16}/></button>
+                      <input type="number" step={unitMode==='serving'?0.5:10} value={amount} onChange={e=>setAmount(Math.max(unitMode==='serving'?0.5:1, parseFloat(e.target.value)||0))}
                         className="input text-center text-xl font-display font-bold !py-2 flex-1"/>
-                      <button onClick={()=>setAmount(amount+10)} className="w-10 h-10 rounded-xl bg-ink-100 hover:bg-ink-200 flex items-center justify-center transition"><Plus size={16}/></button>
+                      <button onClick={()=>setAmount(Number((amount + (unitMode==='serving'?0.5:10)).toFixed(1)))} className="w-10 h-10 rounded-xl bg-ink-100 hover:bg-ink-200 flex items-center justify-center transition"><Plus size={16}/></button>
                     </div>
                     <div className="flex gap-2 mt-2">
-                      {[50,100,150,200,300].map(v=>(
+                      {(unitMode === 'serving' ? [0.5, 1, 1.5, 2, 3] : [50, 100, 150, 200, 300]).map(v=>(
                         <button key={v} onClick={()=>setAmount(v)}
-                          className={`flex-1 py-1.5 rounded-lg text-xs transition ${amount===v?'bg-brand-500 text-white':'bg-ink-100 text-ink-600 hover:bg-ink-200'}`}>{v}g</button>
+                          className={`flex-1 py-1.5 rounded-lg text-xs transition ${amount===v?'bg-brand-500 text-white':'bg-ink-100 text-ink-600 hover:bg-ink-200'}`}>
+                          {v}{unitMode==='serving' ? '份' : 'g'}
+                        </button>
                       ))}
                     </div>
+                    {unitMode === 'serving' && perServingWeight > 0 && (
+                      <div className="text-xs text-ink-400 mt-2 text-center">约 {(amount * perServingWeight).toFixed(0)}g</div>
+                    )}
                   </div>
 
                   {preview && (
                     <div className="p-4 rounded-xl bg-gradient-to-br from-brand-50 to-warm-50 border border-brand-100">
                       <div className="text-sm font-semibold text-ink-700 mb-3 flex items-center gap-2">
-                        <TrendingUp size={14} className="text-brand-500"/>营养预览 · {preview.name} · {amount}g
+                        <TrendingUp size={14} className="text-brand-500"/>营养预览 · {preview.name} · {unitMode==='serving' ? `${amount}份` : `${amount}g`}
                       </div>
                       <div className="grid grid-cols-4 gap-3">
                         <div className="text-center">

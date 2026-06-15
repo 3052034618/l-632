@@ -42,13 +42,13 @@ router.get('/recommend', authMiddleware, (req: AuthRequest, res) => {
     if (user.health_goal === 'lose') rows = rows.filter((r: any) => r.calories < 500).sort((a: any, b: any) => (b.is_recommended - a.is_recommended) || (b.protein - a.protein) || (b.favorite_count - a.favorite_count));
     else if (user.health_goal === 'gain') rows = rows.filter((r: any) => r.calories > 450).sort((a: any, b: any) => (b.is_recommended - a.is_recommended) || (b.protein - a.protein) || (b.favorite_count - a.favorite_count));
     else rows = rows.sort((a: any, b: any) => (b.is_recommended - a.is_recommended) || (b.favorite_count - a.favorite_count));
-    rows = rows.slice(0, 5);
-    let chosen = rows[0];
+    const safeRows: any[] = [];
     for (const r of rows) {
       const ings = loadIngredients(r.id);
       const hasAllergen = ings.some((i: any) => allergies.includes(i.ingredient_id));
-      if (!hasAllergen) { chosen = r; break; }
+      if (!hasAllergen) safeRows.push(r);
     }
+    const chosen = safeRows[0];
     if (chosen) result.push(mapRecipe(chosen, loadIngredients(chosen.id), req.userId));
   }
   res.json({ code: 0, message: 'ok', data: { recommend: result, date: today } });
@@ -125,10 +125,25 @@ router.post('/:id/favorite', authMiddleware, (req: AuthRequest, res) => {
   }
 });
 
+router.get('/share/:token', (_req, res) => {
+  const token = _req.params.token;
+  try {
+    const decoded = Buffer.from(token, 'base64').toString();
+    const parts = decoded.split(':');
+    if (parts[0] !== 'recipe' || !parts[1]) { res.status(400).json({ code: 400, message: '无效的分享链接' }); return; }
+    const id = Number(parts[1]);
+    const row = findById('recipes', id);
+    if (!row) { res.status(404).json({ code: 404, message: '食谱不存在' }); return; }
+    res.json({ code: 0, message: 'ok', data: { recipeId: id, recipe: mapRecipe(row, loadIngredients(id)) } });
+  } catch {
+    res.status(400).json({ code: 400, message: '无效的分享链接' });
+  }
+});
+
 router.post('/:id/share', authMiddleware, (_req: AuthRequest, res) => {
   const id = Number(_req.params.id);
   const token = Buffer.from(`recipe:${id}:${Date.now()}`).toString('base64');
-  res.json({ code: 0, message: 'ok', data: { shareUrl: `/share/${token}`, shareId: id } });
+  res.json({ code: 0, message: 'ok', data: { shareUrl: `/recipes/share/${token}`, shareId: id, token } });
 });
 
 export default router;

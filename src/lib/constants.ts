@@ -16,10 +16,10 @@ export const roleLabel: Record<string, { cn: string; cls: string }> = {
 };
 
 export const nutrientConfig = [
-  { key: 'calories', label: '热量', unit: 'kcal', color: 'bg-brand-500', textColor: 'text-brand-600' },
-  { key: 'protein', label: '蛋白质', unit: 'g', color: 'bg-info-500', textColor: 'text-info-600' },
-  { key: 'carbs', label: '碳水', unit: 'g', color: 'bg-warm-500', textColor: 'text-warm-600' },
-  { key: 'fat', label: '脂肪', unit: 'g', color: 'bg-pink-500', textColor: 'text-pink-600' }
+  { key: 'calories', label: '热量', unit: 'kcal', color: 'bg-brand-500', textColor: 'text-brand-600', target: 2000 },
+  { key: 'protein', label: '蛋白质', unit: 'g', color: 'bg-info-500', textColor: 'text-info-600', target: 60 },
+  { key: 'carbs', label: '碳水', unit: 'g', color: 'bg-warm-500', textColor: 'text-warm-600', target: 250 },
+  { key: 'fat', label: '脂肪', unit: 'g', color: 'bg-pink-500', textColor: 'text-pink-600', target: 60 }
 ];
 
 export const mealIcons = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };

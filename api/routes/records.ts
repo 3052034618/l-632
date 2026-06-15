@@ -11,7 +11,8 @@ function mapRecord(row: any): DietRecord {
     id: row.id, userId: row.user_id, mealType: row.meal_type,
     recipeId: row.recipe_id, recipeName: row.recipe_name,
     ingredientId: row.ingredient_id, ingredientName: row.ingredient_name,
-    amount: row.amount, calories: row.calories, protein: row.protein,
+    amount: row.amount, unit: row.unit, servingAmount: row.serving_amount, weightGram: row.weight_gram,
+    calories: row.calories, protein: row.protein,
     carbs: row.carbs, fat: row.fat, recordDate: row.record_date, createdAt: row.created_at
   };
 }
@@ -52,51 +53,72 @@ router.get('/stats', authMiddleware, (req: AuthRequest, res) => {
 });
 
 router.post('/', authMiddleware, (req: AuthRequest, res) => {
-  const { mealType, recipeId, ingredientId, amount } = req.body;
+  const { mealType, recipeId, ingredientId, amount, calories, protein, carbs, fat: reqFat, unit, weightGram } = req.body;
   if (!mealType || (!recipeId && !ingredientId) || !amount) {
     res.status(400).json({ code: 400, message: '必填项不完整' }); return;
   }
-  let cal = 0, pro = 0, carb = 0, fat = 0, name = '';
+  let cal = 0, pro = 0, carb = 0, fatVal = 0, name = '';
+  const displayAmount = weightGram || amount;
   if (recipeId) {
     const r = findById('recipes', recipeId) as any;
     if (!r) { res.status(404).json({ code: 404, message: '食谱不存在' }); return; }
-    cal = Math.round(r.calories * amount); pro = Math.round(r.protein * amount * 10) / 10;
-    carb = Math.round(r.carbs * amount * 10) / 10; fat = Math.round(r.fat * amount * 10) / 10; name = r.name;
+    const servings = r.servings || 1;
+    if (calories != null) {
+      cal = Math.round(calories); pro = Math.round(protein * 10) / 10;
+      carb = Math.round(carbs * 10) / 10; fatVal = Math.round(reqFat * 10) / 10;
+    } else {
+      cal = Math.round(r.calories / servings * amount); pro = Math.round(r.protein / servings * amount * 10) / 10;
+      carb = Math.round(r.carbs / servings * amount * 10) / 10; fatVal = Math.round(r.fat / servings * amount * 10) / 10;
+    }
+    name = r.name;
   } else {
     const ing = findById('ingredients', ingredientId) as any;
     if (!ing) { res.status(404).json({ code: 404, message: '食材不存在' }); return; }
-    const factor = amount / 100;
-    cal = Math.round(ing.calories * factor); pro = Math.round(ing.protein * factor * 10) / 10;
-    carb = Math.round(ing.carbs * factor * 10) / 10; fat = Math.round(ing.fat * factor * 10) / 10; name = ing.name;
+    if (calories != null) {
+      cal = Math.round(calories); pro = Math.round(protein * 10) / 10;
+      carb = Math.round(carbs * 10) / 10; fatVal = Math.round(reqFat * 10) / 10;
+    } else {
+      const factor = amount / 100;
+      cal = Math.round(ing.calories * factor); pro = Math.round(ing.protein * factor * 10) / 10;
+      carb = Math.round(ing.carbs * factor * 10) / 10; fatVal = Math.round(ing.fat * factor * 10) / 10;
+    }
+    name = ing.name;
   }
   const date = todayStr();
   const row = insertRow('diet_records', {
     id: nextId('diet_records'), user_id: req.userId, meal_type: mealType,
     recipe_id: recipeId || null, recipe_name: recipeId ? name : null,
     ingredient_id: ingredientId || null, ingredient_name: ingredientId ? name : null,
-    amount, calories: cal, protein: pro, carbs: carb, fat: fat, record_date: date
+    amount: displayAmount, unit: unit || (recipeId ? 'serving' : 'gram'),
+    serving_amount: recipeId ? amount : null,
+    calories: cal, protein: pro, carbs: carb, fat: fatVal, record_date: date
   });
-  res.json({ code: 0, message: '添加成功', data: { id: row.id, calories: cal, protein: pro, carbs: carb, fat: fat } });
+  res.json({ code: 0, message: '添加成功', data: { id: row.id, calories: cal, protein: pro, carbs: carb, fat: fatVal } });
 });
 
 router.put('/:id', authMiddleware, (req: AuthRequest, res) => {
   const id = Number(req.params.id);
-  const { amount } = req.body;
+  const { amount, weightGram, calories, protein, carbs, fat: reqFat } = req.body;
   const row = findMany<any>('diet_records', (r: any) => r.id === id && r.user_id === req.userId)[0];
   if (!row) { res.status(404).json({ code: 404, message: '记录不存在' }); return; }
-  let cal = 0, pro = 0, carb = 0, fat = 0;
-  if (row.recipe_id) {
+  let cal = 0, pro = 0, carb = 0, fatVal = 0, displayAmount = amount;
+  if (calories != null) {
+    cal = Math.round(calories); pro = Math.round(protein * 10) / 10;
+    carb = Math.round(carbs * 10) / 10; fatVal = Math.round(reqFat * 10) / 10;
+    displayAmount = weightGram || amount;
+  } else if (row.recipe_id) {
     const r = findById('recipes', row.recipe_id) as any;
-    cal = Math.round(r.calories * amount); pro = Math.round(r.protein * amount * 10) / 10;
-    carb = Math.round(r.carbs * amount * 10) / 10; fat = Math.round(r.fat * amount * 10) / 10;
+    const servings = r.servings || 1;
+    cal = Math.round(r.calories / servings * amount); pro = Math.round(r.protein / servings * amount * 10) / 10;
+    carb = Math.round(r.carbs / servings * amount * 10) / 10; fatVal = Math.round(r.fat / servings * amount * 10) / 10;
   } else {
     const ing = findById('ingredients', row.ingredient_id) as any;
     const factor = amount / 100;
     cal = Math.round(ing.calories * factor); pro = Math.round(ing.protein * factor * 10) / 10;
-    carb = Math.round(ing.carbs * factor * 10) / 10; fat = Math.round(ing.fat * factor * 10) / 10;
+    carb = Math.round(ing.carbs * factor * 10) / 10; fatVal = Math.round(ing.fat * factor * 10) / 10;
   }
-  updateRow('diet_records', id, { amount, calories: cal, protein: pro, carbs: carb, fat: fat });
-  res.json({ code: 0, message: '更新成功', data: { id, calories: cal, protein: pro, carbs: carb, fat: fat } });
+  updateRow('diet_records', id, { amount: displayAmount, calories: cal, protein: pro, carbs: carb, fat: fatVal });
+  res.json({ code: 0, message: '更新成功', data: { id, calories: cal, protein: pro, carbs: carb, fat: fatVal } });
 });
 
 router.delete('/:id', authMiddleware, (req: AuthRequest, res) => {

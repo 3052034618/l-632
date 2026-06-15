@@ -32,11 +32,15 @@ export default function Favorites() {
 
   const share = async (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    setShareId(id);
     try {
-      await http.post(`/recipes/${id}/share`);
-    } catch {}
-    setTimeout(() => setShareId(null), 2500);
+      const r = await http.post<any>(`/recipes/${id}/share`);
+      const shareUrl = `${window.location.origin}/recipes/share/${r.data?.token}`;
+      await navigator.clipboard.writeText(shareUrl);
+      setShareId(id);
+      setTimeout(() => setShareId(null), 2500);
+    } catch (err) {
+      alert('复制失败，请手动复制');
+    }
   };
 
   const gradMap: Record<string, string> = {

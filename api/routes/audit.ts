@@ -35,6 +35,12 @@ router.get('/pending', authMiddleware, roleMiddleware('dietitian', 'admin'), (_r
   res.json({ code: 0, message: 'ok', data: rows.map(mapRecipe) });
 });
 
+router.get('/all', authMiddleware, roleMiddleware('dietitian', 'admin'), (_req: AuthRequest, res) => {
+  const rows = all<any>('recipes')
+    .sort((a: any, b: any) => b.created_at.localeCompare(a.created_at));
+  res.json({ code: 0, message: 'ok', data: rows.map(mapRecipe) });
+});
+
 router.get('/my', authMiddleware, (req: AuthRequest, res) => {
   const rows = all<any>('recipes').filter((r: any) => r.author_id === req.userId)
     .sort((a: any, b: any) => b.created_at.localeCompare(a.created_at));
@@ -47,7 +53,8 @@ router.put('/:id', authMiddleware, roleMiddleware('dietitian', 'admin'), (req: A
   if (!['approved', 'rejected'].includes(status)) { res.status(400).json({ code: 400, message: '无效的审核状态' }); return; }
   const row = findById('recipes', id) as any;
   if (!row || row.audit_status !== 'pending') { res.status(404).json({ code: 404, message: '审核项不存在或已处理' }); return; }
-  updateRow('recipes', id, { audit_status: status, audit_remark: remark || '', is_recommended: isRecommended ? 1 : 0 });
+  const recommended = status === 'approved' ? (isRecommended ? 1 : 0) : 0;
+  updateRow('recipes', id, { audit_status: status, audit_remark: remark || '', is_recommended: recommended });
   res.json({ code: 0, message: `审核已${status === 'approved' ? '通过' : '驳回'}` });
 });
 

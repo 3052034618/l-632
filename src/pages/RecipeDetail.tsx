@@ -31,14 +31,23 @@ export default function RecipeDetail() {
 
   const share = async () => {
     const r = await http.post<any>(`/recipes/${recipe!.id}/share`);
-    const url = `${window.location.origin}/#/recipes/${recipe!.id}`;
+    const url = `${window.location.origin}/recipes/share/${r.data?.token}`;
     await navigator.clipboard.writeText(url);
     showT('🔗 分享链接已复制到剪贴板');
   };
 
   const addRecord = async () => {
     if (!recipe) return;
-    await http.post<any>('/records', { mealType, recipeId: recipe.id, amount });
+    const perServing = recipe.ingredients.reduce((s, i) => s + (i.amount || 0), 0) / (recipe.servings || 1);
+    const perServingCal = recipe.calories / (recipe.servings || 1);
+    const perServingPro = recipe.protein / (recipe.servings || 1);
+    const perServingCarb = recipe.carbs / (recipe.servings || 1);
+    const perServingFat = recipe.fat / (recipe.servings || 1);
+    await http.post<any>('/records', {
+      mealType, recipeId: recipe.id, amount, unit: 'serving', weightGram: amount * perServing,
+      calories: perServingCal * amount, protein: perServingPro * amount,
+      carbs: perServingCarb * amount, fat: perServingFat * amount
+    });
     setShowRecordModal(false);
     showT('✅ 已记录到饮食日记');
     setTimeout(() => nav('/records'), 800);

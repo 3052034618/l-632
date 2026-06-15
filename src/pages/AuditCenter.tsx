@@ -21,7 +21,7 @@ export default function AuditCenter() {
   const fetch = async () => {
     setLoading(true);
     try {
-      const url = tab === 'pending' ? '/audit/pending' : tab === 'my' ? '/audit/my' : '/recipes';
+      const url = tab === 'pending' ? '/audit/pending' : tab === 'my' ? '/audit/my' : '/audit/all';
       const r = await http.get<Recipe[]>(url);
       setList(r.data || []);
     } finally { setLoading(false); }
@@ -29,9 +29,9 @@ export default function AuditCenter() {
 
   useEffect(() => { fetch(); }, [tab]);
 
-  const pendingCount = tab === 'pending' ? list.length : (tab === 'all' ? list.filter(r => r.auditStatus === 'pending').length : 0);
-  const approvedCount = tab === 'all' ? list.filter(r => r.auditStatus === 'approved').length : 0;
-  const rejectedCount = tab === 'all' ? list.filter(r => r.auditStatus === 'rejected').length : 0;
+  const pendingCount = list.filter(r => r.auditStatus === 'pending').length;
+  const approvedCount = list.filter(r => r.auditStatus === 'approved').length;
+  const rejectedCount = list.filter(r => r.auditStatus === 'rejected').length;
 
   const statusMap: Record<string, { cls: string; label: string; icon: any }> = {
     pending: { cls: 'bg-warm-50 text-warm-600', label: '待审核', icon: Clock },
@@ -44,7 +44,7 @@ export default function AuditCenter() {
     if (status === 'rejected' && !remark.trim()) return alert('请填写拒绝原因');
     setSubmitting(true);
     try {
-      await http.put(`/audit/${detail.id}`, { status, remark: remark.trim(), isRecommended: false });
+      await http.put(`/audit/${detail.id}`, { status, remark: remark.trim(), isRecommended: status === 'approved' });
       setDetail(null); setRemark('');
       fetch();
     } finally { setSubmitting(false); }
@@ -82,12 +82,12 @@ export default function AuditCenter() {
         </div>
         <div className="card p-5 bg-gradient-to-br from-brand-50">
           <div className="text-2xl mb-2">✅</div>
-          <div className="font-display text-3xl font-bold text-brand-600 num">{approvedCount || (tab==='my'?list.filter(r=>r.auditStatus==='approved').length:0)}</div>
+          <div className="font-display text-3xl font-bold text-brand-600 num">{approvedCount}</div>
           <div className="text-xs text-ink-500 mt-1">已通过</div>
         </div>
         <div className="card p-5 bg-gradient-to-br from-danger-50">
           <div className="text-2xl mb-2">❌</div>
-          <div className="font-display text-3xl font-bold text-danger-600 num">{rejectedCount || (tab==='my'?list.filter(r=>r.auditStatus==='rejected').length:0)}</div>
+          <div className="font-display text-3xl font-bold text-danger-600 num">{rejectedCount}</div>
           <div className="text-xs text-ink-500 mt-1">已拒绝</div>
         </div>
         <div className="card p-5 bg-gradient-to-br from-info-50">

@@ -23,7 +23,7 @@ router.get('/', authMiddleware, (req, res) => {
   const total = rows.length;
   const offset = (Number(page) - 1) * Number(size);
   const paged = rows.slice(offset, offset + Number(size));
-  res.json({ code: 0, message: 'ok', data: { list: paged.map(mapIng), total, page: Number(page), size: Number(size) } });
+  res.json({ code: 0, message: 'ok', data: paged.map(mapIng) });
 });
 
 router.get('/all', authMiddleware, (_req, res) => {
