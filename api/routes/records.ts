@@ -17,6 +17,38 @@ function mapRecord(row: any): DietRecord {
   };
 }
 function todayStr(): string { return new Date().toISOString().split('T')[0]; }
+function daysAgoStr(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toISOString().split('T')[0];
+}
+
+router.get('/range', authMiddleware, (req: AuthRequest, res) => {
+  const { start, end } = req.query as { start?: string; end?: string };
+  const startDate = start || daysAgoStr(6);
+  const endDate = end || todayStr();
+  const rows = findMany<any>('diet_records', (r: any) =>
+    r.user_id === req.userId && r.record_date >= startDate && r.record_date <= endDate
+  ).sort((a: any, b: any) => a.record_date.localeCompare(b.record_date));
+
+  const byDay: Record<string, any> = {};
+  const dayList: string[] = [];
+  const sd = new Date(startDate), ed = new Date(endDate);
+  for (let d = new Date(sd); d <= ed; d.setDate(d.getDate() + 1)) {
+    const ds = d.toISOString().split('T')[0];
+    dayList.push(ds);
+    byDay[ds] = { date: ds, calories: 0, protein: 0, carbs: 0, fat: 0, count: 0 };
+  }
+  for (const r of rows) {
+    const d = byDay[r.record_date];
+    if (d) {
+      d.calories += r.calories || 0; d.protein += r.protein || 0;
+      d.carbs += r.carbs || 0; d.fat += r.fat || 0; d.count += 1;
+    }
+  }
+  const days = dayList.map(ds => byDay[ds]);
+  res.json({ code: 0, message: 'ok', data: { days, startDate, endDate } });
+});
 
 router.get('/today', authMiddleware, (req: AuthRequest, res) => {
   const date = (req.query.date as string) || todayStr();

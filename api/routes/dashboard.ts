@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { all, findById, findMany } from '../db.js';
 import { authMiddleware, AuthRequest } from '../middleware/auth.js';
 import { calcAchievementRate, calcNutritionTargets } from '../services/nutrition.js';
+import type { RecommendReason } from '../../shared/types.js';
 
 const router = Router();
 
@@ -21,9 +22,9 @@ router.get('/summary', authMiddleware, (req: AuthRequest, res) => {
 
   const allIngs = all<any>('ingredients');
   const types = ['breakfast', 'lunch', 'dinner'];
-  const recommend: any[] = [];
+  const recommend: { recipe: any; reason: RecommendReason }[] = [];
+  const exclude: number[] = [];
   for (const meal of types) {
-    const exclude = recommend.map(r => r.id);
     let recipeRows = all<any>('recipes').filter((r: any) => r.audit_status === 'approved' && r.meal_type === meal && !exclude.includes(r.id));
     if (user.health_goal === 'lose') {
       recipeRows = recipeRows.filter((r: any) => r.calories < 500);
@@ -56,12 +57,28 @@ router.get('/summary', authMiddleware, (req: AuthRequest, res) => {
         ingredient_name: allIngs.find((i: any) => i.id === ri.ingredient_id)?.name
       }));
       const isFav = !!findMany<any>('favorites', (f: any) => f.user_id === userId && f.recipe_id === row.id).length;
-      recommend.push({
+      const recipe = {
         id: row.id, name: row.name, description: row.description, mealType: row.meal_type,
         prepTime: row.prep_time, cookTime: row.cook_time, servings: row.servings,
         calories: row.calories, protein: row.protein, carbs: row.carbs, fat: row.fat,
         image: row.image, isRecommended: !!row.is_recommended, favoriteCount: row.favorite_count,
         ingredients: ings, isFavorite: isFav
+      };
+      const reason = buildReason(row, user, userAllergies, allIngs);
+      recommend.push({ recipe, reason });
+      exclude.push(row.id);
+    } else {
+      recommend.push({
+        recipe: null,
+        reason: {
+          positive: [],
+          avoided: [],
+          goalMatch: user.health_goal === 'lose'
+            ? '未找到热量<500kcal且不含过敏原的合适食谱'
+            : user.health_goal === 'gain'
+            ? '未找到热量>400kcal且不含过敏原的合适食谱'
+            : '未找到不含过敏原的合适食谱'
+        }
       });
     }
   }
@@ -80,6 +97,34 @@ router.get('/summary', authMiddleware, (req: AuthRequest, res) => {
     }
   });
 });
+
+function buildReason(recipe: any, user: any, userAllergies: string[], allIngs: any[]): RecommendReason {
+  const positive: string[] = [];
+  const avoided: string[] = [];
+  const recipeIngIds = findMany<any>('recipe_ingredients', (ri: any) => ri.recipe_id === recipe.id).map((ri: any) => ri.ingredient_id);
+  const recipeAllergenTags = new Set<string>();
+  for (const ingId of recipeIngIds) {
+    const ing = allIngs.find((i: any) => i.id === ingId);
+    if (ing) {
+      const tags: string[] = JSON.parse(ing.allergen_tags || '[]');
+      tags.forEach(t => recipeAllergenTags.add(t));
+    }
+  }
+  const avoidedAllergens = userAllergies.filter((a: string) => !recipeAllergenTags.has(a));
+  if (avoidedAllergens.length > 0) {
+    avoided.push(`已避开过敏原：${avoidedAllergens.join('、')}`);
+  }
+  if (recipe.is_recommended) positive.push('营养师推荐');
+  if (recipe.protein > 25) positive.push('高蛋白，适合肌肉修复');
+  if (recipe.calories < 400) positive.push('低热量，适合减脂期');
+  if (recipe.fat < 10) positive.push('低脂，清淡健康');
+  const goalMatch = user.health_goal === 'lose'
+    ? `热量 ${recipe.calories} kcal < 500 kcal，符合减脂目标（低热量优先）`
+    : user.health_goal === 'gain'
+    ? `蛋白质 ${recipe.protein.toFixed(1)} g，符合增肌目标（高蛋白优先）`
+    : `热量适中，营养均衡，符合维持目标`;
+  return { positive, avoided, goalMatch };
+}
 
 router.get('/trending', (_req, res) => {
   const rows = [...all<any>('recipes').filter((r: any) => r.audit_status === 'approved')]

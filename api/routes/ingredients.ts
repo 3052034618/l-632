@@ -41,8 +41,8 @@ router.post('/', authMiddleware, roleMiddleware('admin'), (req: AuthRequest, res
   if (!name || !category || calories == null) { res.status(400).json({ code: 400, message: '必填项不完整' }); return; }
   const id = nextId('ingredients');
   insertRow('ingredients', {
-    id, name, category, calories, protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
-    fiber: fiber || 0, vitamin_a: vitaminA || null, vitamin_c: vitaminC || null, calcium: calcium || null, iron: iron || null,
+    id, name, category, calories, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0,
+    fiber: fiber ?? 0, vitamin_a: vitaminA ?? null, vitamin_c: vitaminC ?? null, calcium: calcium ?? null, iron: iron ?? null,
     is_allergen: isAllergen ? 1 : 0, allergen_tags: JSON.stringify(allergenTags || []), image: null
   });
   res.json({ code: 0, message: '添加成功', data: { id } });

@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { http } from '../lib/api';
 import { useAuth } from '../store/useAuth';
 import { mealLabel, nutrientConfig, formatNum, goalLabel } from '../lib/constants';
-import { Plus, UtensilsCrossed, Flame, TrendingUp, AlertTriangle, Trash2, Edit2, CheckCircle, XCircle, ChevronRight, X, Minus, BookOpen } from 'lucide-react';
-import type { DietRecord, DailyStats, Ingredient, Recipe } from '../../shared/types';
+import { Plus, UtensilsCrossed, Flame, TrendingUp, AlertTriangle, Trash2, Edit2, CheckCircle, XCircle, ChevronRight, X, Minus, BookOpen, Calendar, ChevronLeft, LineChart, List, BarChart3 } from 'lucide-react';
+import type { DietRecord, DailyStats, Ingredient, Recipe, DailyTrendItem } from '../../shared/types';
 
 const meals: { k: any; n: string }[] = [
   { k: 'breakfast', n: '早餐' }, { k: 'lunch', n: '午餐' }, { k: 'dinner', n: '晚餐' }, { k: 'snack', n: '加餐' }
 ];
 
 export default function Records() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const paramDate = searchParams.get('date') || '';
+  const [viewMode, setViewMode] = useState<'day' | 'week' | 'month'>('day');
+  const [currentDate, setCurrentDate] = useState(paramDate || new Date().toISOString().split('T')[0]);
+  const [trendDays, setTrendDays] = useState<DailyTrendItem[]>([]);
   const [today, setToday] = useState<DietRecord[]>([]);
   const [stats, setStats] = useState<DailyStats | null>(null);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
@@ -41,20 +46,78 @@ export default function Records() {
   const fetch = async () => {
     setLoading(true);
     try {
-      const [t, s, ing, rc] = await Promise.all([
-        http.get<DietRecord[]>('/records/today'),
-        http.get<DailyStats>('/records/stats'),
+      const [ing, rc] = await Promise.all([
         http.get<Ingredient[]>('/ingredients/all'),
         http.get<any>('/recipes', { pageSize: 50 })
       ]);
-      setToday(t.data || []);
-      setStats(s.data || null);
       setIngredients(ing.data || []);
       setRecipes(rc.data?.list || []);
+
+      if (viewMode === 'day') {
+        const [t, s] = await Promise.all([
+          http.get<DietRecord[]>('/records/today', { params: { date: currentDate } }),
+          http.get<DailyStats>('/records/stats', { params: { date: currentDate } })
+        ]);
+        setToday(t.data || []);
+        setStats(s.data || null);
+        setTrendDays([]);
+      } else {
+        const days = viewMode === 'week' ? 6 : 29;
+        const endDate = currentDate;
+        const sd = new Date(endDate);
+        sd.setDate(sd.getDate() - days);
+        const startDate = sd.toISOString().split('T')[0];
+        const r = await http.get<any>('/records/range', { params: { start: startDate, end: endDate } });
+        setTrendDays(r.data?.days || []);
+        const latest = r.data?.days?.[r.data.days.length - 1];
+        if (latest && latest.date === currentDate) {
+          const [t, s] = await Promise.all([
+            http.get<DietRecord[]>('/records/today', { params: { date: currentDate } }),
+            http.get<DailyStats>('/records/stats', { params: { date: currentDate } })
+          ]);
+          setToday(t.data || []);
+          setStats(s.data || null);
+        } else {
+          setToday([]);
+          setStats(null);
+        }
+      }
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { fetch(); }, []);
+  useEffect(() => { fetch(); }, [viewMode, currentDate]);
+
+  useEffect(() => {
+    if (paramDate) setCurrentDate(paramDate);
+  }, [paramDate]);
+
+  const goToDay = (date: string) => {
+    setCurrentDate(date);
+    setSearchParams({ date });
+    setViewMode('day');
+  };
+
+  const prevPeriod = () => {
+    const d = new Date(currentDate);
+    d.setDate(d.getDate() - (viewMode === 'day' ? 1 : viewMode === 'week' ? 7 : 30));
+    const nd = d.toISOString().split('T')[0];
+    setCurrentDate(nd);
+    setSearchParams({ date: nd });
+  };
+
+  const nextPeriod = () => {
+    const d = new Date(currentDate);
+    d.setDate(d.getDate() + (viewMode === 'day' ? 1 : viewMode === 'week' ? 7 : 30));
+    const nd = d.toISOString().split('T')[0];
+    setCurrentDate(nd);
+    setSearchParams({ date: nd });
+  };
+
+  const goToToday = () => {
+    const td = new Date().toISOString().split('T')[0];
+    setCurrentDate(td);
+    setSearchParams({ date: td });
+  };
 
   const grouped = meals.map(m => ({
     ...m,
@@ -138,21 +201,207 @@ export default function Records() {
     return ingredients.filter(i => !kw || i.name.toLowerCase().includes(kw)).slice(0, 50);
   };
 
+  const dateDisplay = useMemo(() => {
+    if (viewMode === 'day') return currentDate;
+    if (trendDays.length === 0) return currentDate;
+    return `${trendDays[0].date} ~ ${trendDays[trendDays.length - 1].date}`;
+  }, [viewMode, currentDate, trendDays]);
+
+  const { chartPoints, maxCal, nutrientBars } = useMemo(() => {
+    if (!trendDays.length) return { chartPoints: '', maxCal: 1, nutrientBars: [] as any[] };
+    const max = Math.max(...trendDays.map(d => d.calories), stats?.target.calories || 2000, 1);
+    const points = trendDays.map((d, i) => {
+      const x = 40 + (i * (720 / Math.max(trendDays.length - 1, 1)));
+      const y = 220 - (d.calories / max) * 180;
+      return { x, y, d };
+    });
+    const chartPoints = points.map(p => `${p.x},${p.y}`).join(' ');
+    const bars = trendDays.map(d => {
+      const pct = Math.min(100, (d.calories / (stats?.target.calories || 2000)) * 100);
+      return { ...d, pct };
+    });
+    return { chartPoints, maxCal: max, nutrientBars: bars };
+  }, [trendDays, stats]);
+
+  const totalTrend = useMemo(() => {
+    if (!trendDays.length) return { calories: 0, protein: 0, carbs: 0, fat: 0, count: 0 };
+    return trendDays.reduce((acc, d) => ({
+      calories: acc.calories + d.calories,
+      protein: acc.protein + d.protein,
+      carbs: acc.carbs + d.carbs,
+      fat: acc.fat + d.fat,
+      count: acc.count + d.count
+    }), { calories: 0, protein: 0, carbs: 0, fat: 0, count: 0 });
+  }, [trendDays]);
+
+  const avgTrend = useMemo(() => {
+    if (!trendDays.length) return { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    const n = trendDays.filter(d => d.count > 0).length || trendDays.length;
+    return {
+      calories: Math.round(totalTrend.calories / n),
+      protein: Math.round(totalTrend.protein / n * 10) / 10,
+      carbs: Math.round(totalTrend.carbs / n * 10) / 10,
+      fat: Math.round(totalTrend.fat / n * 10) / 10
+    };
+  }, [trendDays, totalTrend]);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="font-display font-bold text-2xl md:text-3xl text-ink-800 flex items-center gap-2">
-            <UtensilsCrossed size={26} className="text-brand-500" />今日饮食记录
+            <UtensilsCrossed size={26} className="text-brand-500" />
+            {viewMode === 'day' ? '今日饮食记录' : viewMode === 'week' ? '周饮食趋势' : '月饮食趋势'}
           </h1>
-          <p className="text-ink-500 mt-1 text-sm">
-            目标：<span className="text-brand-600 font-medium">{goalLabel[user?.healthGoal || 'balance']}</span> · 实时追踪热量与营养素
+          <p className="text-ink-500 mt-1 text-sm flex items-center gap-2">
+            <Calendar size={14} /> {dateDisplay}
+            <span className="text-ink-300">·</span>
+            目标：<span className="text-brand-600 font-medium">{goalLabel[user?.healthGoal || 'balance']}</span>
           </p>
         </div>
-        <button onClick={() => setShowAdd(true)} className="btn-primary">
-          <Plus size={16} />添加记录
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="flex bg-ink-100 rounded-xl p-1">
+            {[
+              { k: 'day', n: '日', icon: List },
+              { k: 'week', n: '周', icon: LineChart },
+              { k: 'month', n: '月', icon: TrendingUp }
+            ].map(tab => (
+              <button key={tab.k} onClick={()=>setViewMode(tab.k as any)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5
+                  ${viewMode===tab.k ? 'bg-white shadow-soft text-brand-600' : 'text-ink-600 hover:text-ink-800'}`}>
+                <tab.icon size={14} />{tab.n}
+              </button>
+            ))}
+          </div>
+          <button onClick={prevPeriod} className="w-10 h-10 rounded-xl bg-ink-100 hover:bg-ink-200 flex items-center justify-center transition">
+            <ChevronLeft size={18}/>
+          </button>
+          <button onClick={goToToday} className="px-4 h-10 rounded-xl bg-ink-100 hover:bg-ink-200 flex items-center justify-center text-sm font-medium transition">
+            今天
+          </button>
+          <button onClick={nextPeriod} className="w-10 h-10 rounded-xl bg-ink-100 hover:bg-ink-200 flex items-center justify-center transition">
+            <ChevronRight size={18}/>
+          </button>
+          <button onClick={() => setShowAdd(true)} className="btn-primary">
+            <Plus size={16} />添加记录
+          </button>
+        </div>
       </div>
+
+      {viewMode !== 'day' && trendDays.length > 0 && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-5 gap-4">
+            <div className="card p-5">
+              <div className="text-xs text-ink-500 mb-1">{viewMode==='week'?'7天':'30天'}总热量</div>
+              <div className="font-display text-2xl font-bold text-warm-600 num">{formatNum(totalTrend.calories)}<span className="text-sm text-ink-400 ml-1">kcal</span></div>
+            </div>
+            <div className="card p-5">
+              <div className="text-xs text-ink-500 mb-1">日均热量</div>
+              <div className="font-display text-2xl font-bold text-brand-600 num">{formatNum(avgTrend.calories)}<span className="text-sm text-ink-400 ml-1">kcal</span></div>
+            </div>
+            <div className="card p-5">
+              <div className="text-xs text-ink-500 mb-1">日均蛋白质</div>
+              <div className="font-display text-2xl font-bold text-info-600 num">{formatNum(avgTrend.protein,1)}<span className="text-sm text-ink-400 ml-1">g</span></div>
+            </div>
+            <div className="card p-5">
+              <div className="text-xs text-ink-500 mb-1">日均碳水</div>
+              <div className="font-display text-2xl font-bold text-warm-500 num">{formatNum(avgTrend.carbs,1)}<span className="text-sm text-ink-400 ml-1">g</span></div>
+            </div>
+            <div className="card p-5">
+              <div className="text-xs text-ink-500 mb-1">日均脂肪</div>
+              <div className="font-display text-2xl font-bold text-pink-600 num">{formatNum(avgTrend.fat,1)}<span className="text-sm text-ink-400 ml-1">g</span></div>
+            </div>
+          </div>
+
+          <div className="card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-display font-semibold text-ink-800 flex items-center gap-2">
+                <LineChart size={18} className="text-brand-500"/>热量趋势
+              </h3>
+              <div className="flex items-center gap-4 text-xs">
+                <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-brand-500 inline-block"/>实际摄入</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-ink-200 inline-block" style={{borderTop:'2px dashed #cbd5e1'}}/>目标</span>
+              </div>
+            </div>
+            <svg width="100%" height="280" viewBox="0 0 800 280">
+              <line x1="40" y1="20" x2="40" y2="240" stroke="#E2E8F0" />
+              <line x1="40" y1="240" x2="760" y2="240" stroke="#E2E8F0" />
+              {[0.25,0.5,0.75,1].map(p => (
+                <line key={p} x1="40" y1={240-p*180} x2="760" y2={240-p*180} stroke="#F1F5F9" strokeDasharray="4 4"/>
+              ))}
+              {[0,0.5,1].map(p => (
+                <text key={p} x="32" y={240-p*180+4} textAnchor="end" className="fill-ink-400 num" fontSize="10">
+                  {formatNum(Math.round(maxCal*p))}
+                </text>
+              ))}
+              {trendDays.map((d,i) => {
+                const x = 40 + (i * (720 / Math.max(trendDays.length-1,1)));
+                const lbl = d.date.slice(5);
+                return <text key={d.date} x={x} y="260" textAnchor="middle" className="fill-ink-500" fontSize="10">{lbl}</text>;
+              })}
+              <line x1="40" y1={240-((stats?.target.calories||2000)/maxCal)*180} x2="760" y2={240-((stats?.target.calories||2000)/maxCal)*180}
+                stroke="#CBD5E1" strokeWidth="2" strokeDasharray="6 6"/>
+              <text x="762" y={240-((stats?.target.calories||2000)/maxCal)*180+4} className="fill-ink-400 num" fontSize="10">目标 {formatNum(stats?.target.calories||2000)}</text>
+              <polyline points={chartPoints} fill="none" stroke="#10B981" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+              <defs>
+                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10B981" stopOpacity="0.3"/>
+                  <stop offset="100%" stopColor="#10B981" stopOpacity="0"/>
+                </linearGradient>
+              </defs>
+              <polygon points={`40,240 ${chartPoints} 760,240`} fill="url(#areaGrad)"/>
+              {trendDays.map((d,i) => {
+                const x = 40 + (i * (720 / Math.max(trendDays.length-1,1)));
+                const y = 220 - (d.calories / maxCal) * 180;
+                const isToday = d.date === currentDate;
+                const over = d.calories > (stats?.target.calories||2000);
+                return (
+                  <g key={d.date} onClick={()=>goToDay(d.date)} className="cursor-pointer">
+                    <circle cx={x} cy={y} r={isToday?7:5} fill={over?'#EF4444':'#10B981'} stroke="white" strokeWidth="2" className="hover:r-7 transition-all"/>
+                    <text x={x} y={y-12} textAnchor="middle" className="fill-ink-600 num" fontSize="10">{formatNum(d.calories)}</text>
+                    {isToday && <text x={x} y="24" textAnchor="middle" className="fill-brand-600" fontSize="10" fontWeight="bold">👆 当前</text>}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          <div className="card p-6">
+            <h3 className="font-display font-semibold text-ink-800 mb-4 flex items-center gap-2">
+              <BarChart3 size={18} className="text-brand-500"/>每日摄入对比
+            </h3>
+            <div className="space-y-3">
+              {nutrientBars.map((d: any) => {
+                const over = d.calories > (stats?.target.calories||2000);
+                const isToday = d.date === currentDate;
+                return (
+                  <div key={d.date} onClick={()=>goToDay(d.date)}
+                    className={`flex items-center gap-4 p-3 rounded-xl transition cursor-pointer ${isToday?'bg-brand-50':'hover:bg-ink-50'}`}>
+                    <div className="w-20 shrink-0 text-sm font-medium text-ink-700 num">{d.date.slice(5).replace('-','/')}</div>
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between text-xs mb-1">
+                        <span className="text-ink-500">{d.count}条记录</span>
+                        <span className={`num font-medium ${over?'text-danger-500':d.pct<70?'text-warm-500':'text-brand-600'}`}>
+                          {formatNum(d.calories)} kcal / {formatNum(stats?.target.calories||2000)}
+                        </span>
+                      </div>
+                      <div className="h-6 rounded-full bg-ink-100 overflow-hidden relative">
+                        <div className={`h-full ${over?'bg-danger-500':d.pct<70?'bg-warm-500':'bg-brand-500'} rounded-full transition-all duration-500`} style={{width:`${d.pct}%`}}/>
+                        <div className="absolute inset-0 flex items-center px-3">
+                          <span className="text-xs text-white font-medium drop-shadow">
+                            P {formatNum(d.protein,1)} · C {formatNum(d.carbs,1)} · F {formatNum(d.fat,1)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight size={16} className="text-ink-300 shrink-0"/>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-12 gap-5">
         <div className="col-span-12 lg:col-span-4 space-y-5">
@@ -260,7 +509,7 @@ export default function Records() {
                           </div>
                           <div className="text-xs text-ink-400 mt-0.5 num">
                             {r.recipeId ? (
-                              r.servingAmount ? `${r.servingAmount}份` : (r.unit === 'serving' ? `${r.amount}份` : `${r.amount}g`)
+                              r.weightGram ? `${r.weightGram}g` : (r.unit === 'gram' ? `${r.amount}g` : `${r.servingAmount || r.amount}份`)
                             ) : `${r.amount}g`} · {new Date(r.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}
                           </div>
                         </div>

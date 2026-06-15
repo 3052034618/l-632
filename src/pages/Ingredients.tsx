@@ -5,7 +5,7 @@ import { Carrot, Plus, Search, Trash2, Edit2, Save, X, Flame, AlertTriangle, Che
 import type { Ingredient } from '../../shared/types';
 
 const categories = ['全部', '谷薯类', '蔬菜类', '水果类', '肉蛋类', '奶类', '豆类', '油脂类', '水产类', '坚果类'];
-const allergenTags = ['麸质', '乳制品', '坚果', '花生', '大豆', '鸡蛋', '鱼类', '甲壳类', '芹菜', '芥末', '芝麻', '硫磺'];
+const allergenTags = ['花生', '海鲜', '蛋奶', '麸质', '大豆', '坚果', '鱼类', '甲壳类', '芝麻', '芹菜', '芥末', '硫磺'];
 
 type FormState = Partial<Ingredient> & { allergenTags: string[] };
 
@@ -269,19 +269,19 @@ export default function Ingredients() {
                 <div className="grid grid-cols-4 gap-3 mt-2">
                   <div>
                     <div className="text-xs text-ink-500 mb-1">维A (μg)</div>
-                    <input type="number" value={form.vitaminA ?? ''} onChange={e=>setForm(f=>({...f, vitaminA: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
+                    <input type="number" value={form.vitaminA ?? ''} onChange={e=>{ const v = e.target.value; setForm(f=>({...f, vitaminA: v === '' ? undefined : (parseFloat(v) ?? 0)})); }} className="input text-sm num !py-2"/>
                   </div>
                   <div>
                     <div className="text-xs text-ink-500 mb-1">维C (mg)</div>
-                    <input type="number" value={form.vitaminC ?? ''} onChange={e=>setForm(f=>({...f, vitaminC: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
+                    <input type="number" value={form.vitaminC ?? ''} onChange={e=>{ const v = e.target.value; setForm(f=>({...f, vitaminC: v === '' ? undefined : (parseFloat(v) ?? 0)})); }} className="input text-sm num !py-2"/>
                   </div>
                   <div>
                     <div className="text-xs text-ink-500 mb-1">钙 (mg)</div>
-                    <input type="number" value={form.calcium ?? ''} onChange={e=>setForm(f=>({...f, calcium: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
+                    <input type="number" value={form.calcium ?? ''} onChange={e=>{ const v = e.target.value; setForm(f=>({...f, calcium: v === '' ? undefined : (parseFloat(v) ?? 0)})); }} className="input text-sm num !py-2"/>
                   </div>
                   <div>
                     <div className="text-xs text-ink-500 mb-1">铁 (mg)</div>
-                    <input type="number" step="0.1" value={form.iron ?? ''} onChange={e=>setForm(f=>({...f, iron: parseFloat(e.target.value)||0}))} className="input text-sm num !py-2"/>
+                    <input type="number" step="0.1" value={form.iron ?? ''} onChange={e=>{ const v = e.target.value; setForm(f=>({...f, iron: v === '' ? undefined : (parseFloat(v) ?? 0)})); }} className="input text-sm num !py-2"/>
                   </div>
                 </div>
               </div>

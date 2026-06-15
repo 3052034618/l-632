@@ -119,6 +119,26 @@ export interface DailyStats {
   }[];
 }
 
+export interface DailyTrendItem {
+  date: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  count: number;
+}
+
+export interface RecommendReason {
+  positive: string[];
+  avoided: string[];
+  goalMatch: string;
+}
+
+export interface RecommendedRecipeWithReason {
+  recipe: Recipe;
+  reason: RecommendReason;
+}
+
 export interface DashboardSummary {
   todayRecommend: Recipe[];
   stats: DailyStats;

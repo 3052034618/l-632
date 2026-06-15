@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { findById, findOne, findMany, insertRow, updateRow, deleteRow, all, nextId, db } from '../db.js';
 import { authMiddleware, AuthRequest } from '../middleware/auth.js';
-import type { Recipe, MealType } from '../../shared/types.js';
+import type { Recipe, RecommendReason } from '../../shared/types.js';
 
 const router = Router();
 
@@ -34,11 +34,11 @@ router.get('/recommend', authMiddleware, (req: AuthRequest, res) => {
   const user = findById('users', req.userId!) as any;
   const userAllergies: string[] = JSON.parse(user?.allergies || '[]');
   const today = new Date().toISOString().split('T')[0];
-  const types: MealType[] = ['breakfast', 'lunch', 'dinner'];
+  const types = ['breakfast', 'lunch', 'dinner'];
+  const result: { recipe: Recipe; reason: RecommendReason }[] = [];
   const allIngs = all<any>('ingredients');
-  const result: Recipe[] = [];
+  const exclude: number[] = [];
   for (const meal of types) {
-    const exclude = result.map(r => r.id);
     let rows = all<any>('recipes').filter((r: any) => r.audit_status === 'approved' && r.meal_type === meal && !exclude.includes(r.id));
     if (user.health_goal === 'lose') {
       rows = rows.filter((r: any) => r.calories < 500);
@@ -65,10 +65,56 @@ router.get('/recommend', authMiddleware, (req: AuthRequest, res) => {
       if (!hasAllergen) safeRows.push(r);
     }
     const chosen = safeRows[0];
-    if (chosen) result.push(mapRecipe(chosen, loadIngredients(chosen.id), req.userId));
+    if (chosen) {
+      const recipe = mapRecipe(chosen, loadIngredients(chosen.id), req.userId);
+      const reason = buildReason(chosen, user, userAllergies, allIngs);
+      result.push({ recipe, reason });
+      exclude.push(chosen.id);
+    } else {
+      result.push({
+        recipe: null as any,
+        reason: {
+          positive: [],
+          avoided: [],
+          goalMatch: user.health_goal === 'lose'
+            ? '未找到热量<500kcal且不含过敏原的合适食谱'
+            : user.health_goal === 'gain'
+            ? '未找到热量>400kcal且不含过敏原的合适食谱'
+            : '未找到不含过敏原的合适食谱'
+        }
+      });
+    }
   }
   res.json({ code: 0, message: 'ok', data: { recommend: result, date: today } });
 });
+
+function buildReason(recipe: any, user: any, userAllergies: string[], allIngs: any[]): RecommendReason {
+  const positive: string[] = [];
+  const avoided: string[] = [];
+  const recipeIngIds = findMany<any>('recipe_ingredients', (ri: any) => ri.recipe_id === recipe.id).map((ri: any) => ri.ingredient_id);
+  const recipeAllergenTags = new Set<string>();
+  for (const ingId of recipeIngIds) {
+    const ing = allIngs.find((i: any) => i.id === ingId);
+    if (ing) {
+      const tags: string[] = JSON.parse(ing.allergen_tags || '[]');
+      tags.forEach(t => recipeAllergenTags.add(t));
+    }
+  }
+  const avoidedAllergens = userAllergies.filter((a: string) => !recipeAllergenTags.has(a));
+  if (avoidedAllergens.length > 0) {
+    avoided.push(`已避开过敏原：${avoidedAllergens.join('、')}`);
+  }
+  if (recipe.is_recommended) positive.push('营养师推荐');
+  if (recipe.protein > 25) positive.push('高蛋白，适合肌肉修复');
+  if (recipe.calories < 400) positive.push('低热量，适合减脂期');
+  if (recipe.fat < 10) positive.push('低脂，清淡健康');
+  const goalMatch = user.health_goal === 'lose'
+    ? `热量 ${recipe.calories} kcal < 500 kcal，符合减脂目标（低热量优先）`
+    : user.health_goal === 'gain'
+    ? `蛋白质 ${recipe.protein.toFixed(1)} g，符合增肌目标（高蛋白优先）`
+    : `热量适中，营养均衡，符合维持目标`;
+  return { positive, avoided, goalMatch };
+}
 
 router.get('/', (req: AuthRequest, res) => {
   const { page = 1, size = 20, mealType, keyword, sort = 'hot' } = req.query as any;

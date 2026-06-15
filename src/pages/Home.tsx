@@ -3,11 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { http } from '../lib/api';
 import { useAuth } from '../store/useAuth';
 import { mealLabel, nutrientConfig, formatNum, rankBadge, goalLabel } from '../lib/constants';
-import { Heart, Flame, UtensilsCrossed, Clock, TrendingUp, RefreshCw, ChevronRight } from 'lucide-react';
-import type { Recipe, DailyStats, TrendingRecipe } from '../../shared/types';
+import { Heart, Flame, UtensilsCrossed, Clock, TrendingUp, RefreshCw, ChevronRight, Shield, Target, Lightbulb, AlertCircle } from 'lucide-react';
+import type { Recipe, DailyStats, TrendingRecipe, RecommendReason } from '../../shared/types';
+
+interface RecommendedWithReason {
+  recipe: Recipe | null;
+  reason: RecommendReason;
+}
 
 interface Data {
-  recommend: Recipe[];
+  recommend: RecommendedWithReason[];
   stats: DailyStats;
   recentRecords: any[];
   lastUpdateTime: string;
@@ -91,8 +96,29 @@ export default function Home() {
               <button onClick={() => nav('/recipes')} className="text-sm text-brand-600 hover:underline inline-flex items-center gap-1">查看全部 <ChevronRight size={14} /></button>
             </div>
             <div className="grid md:grid-cols-3 gap-4">
-              {data?.recommend.map((r, i) => {
+              {data?.recommend.map((item, i) => {
+                const r = item.recipe;
+                if (!r) {
+                  return (
+                    <div key={i} className="card overflow-hidden animate-fade-up" style={{ animationDelay: `${i * 80}ms` }}>
+                      <div className={`h-28 bg-gradient-to-br from-ink-200 via-ink-300 to-ink-400 relative flex items-center justify-center`}>
+                        <div className="text-5xl drop-shadow-xl opacity-60">🍽️</div>
+                        <div className="absolute top-3 right-3 chip bg-white/90 backdrop-blur text-ink-700">{mealLabel[['breakfast','lunch','dinner'][i] as keyof typeof mealLabel].cn}</div>
+                      </div>
+                      <div className="p-4">
+                        <div className="font-semibold text-ink-500 flex items-center gap-2">
+                          <AlertCircle size={16}/>暂未找到合适食谱
+                        </div>
+                        <p className="text-xs text-ink-400 mt-1 line-clamp-3">{item.reason.goalMatch}</p>
+                        <div className="mt-3 pt-3 border-t border-ink-100 text-xs text-ink-400">
+                          提示：可尝试减少过敏原选择，或前往食谱广场浏览更多
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
                 const ml = mealLabel[r.mealType];
+                const hasReason = item.reason.positive.length > 0 || item.reason.avoided.length > 0;
                 return (
                   <div key={r.id} onClick={() => nav(`/recipes/${r.id}`)}
                     className={`card card-hover cursor-pointer overflow-hidden group animate-fade-up`}
@@ -105,6 +131,23 @@ export default function Home() {
                     <div className="p-4">
                       <div className="font-semibold text-ink-800 group-hover:text-brand-600 transition line-clamp-1">{r.name}</div>
                       <p className="text-xs text-ink-500 mt-1 line-clamp-2 h-8">{r.description}</p>
+                      {hasReason && (
+                        <div className="mt-2 space-y-1">
+                          {item.reason.positive.slice(0,2).map((p,idx)=>(
+                            <div key={idx} className="text-[10px] text-brand-600 flex items-center gap-1">
+                              <Lightbulb size={10}/>{p}
+                            </div>
+                          ))}
+                          {item.reason.avoided.slice(0,1).map((a,idx)=>(
+                            <div key={idx} className="text-[10px] text-info-600 flex items-center gap-1">
+                              <Shield size={10}/>{a}
+                            </div>
+                          ))}
+                          <div className="text-[10px] text-warm-600 flex items-center gap-1">
+                            <Target size={10}/>{item.reason.goalMatch}
+                          </div>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between mt-3 pt-3 border-t border-ink-100">
                         <span className="chip bg-brand-50 text-brand-700 num"><Flame size={12} />{r.calories} kcal</span>
                         <span className="chip bg-ink-50 text-ink-500"><Heart size={12} />{r.favoriteCount}</span>
